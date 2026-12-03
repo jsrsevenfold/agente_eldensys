@@ -98,7 +98,13 @@ def job_orcamento(job_id="o1", **params):
     return {
         "id": job_id,
         "kind": "quote_pdf",
-        "params": {"copies": 1, "render_mode": "default", "paper": None, "title": "Orçamento Nº 12", **params},
+        "params": {
+            "copies": 1,
+            "render_mode": "default",
+            "paper": None,
+            "title": "Orçamento Nº 12",
+            **params,
+        },
         "files": [{"filename": "orcamento-12.pdf", "content_base64": b64(PDF_ORCAMENTO)}],
     }
 
@@ -553,13 +559,21 @@ def test_etiqueta_reentregue_nao_e_impressa_duas_vezes(tmp_path):
 def test_heartbeat_reporta_a_impressora_dos_orcamentos(tmp_path):
     worker, client, *_ = montar(tmp_path, {"jobs": []}, remote_quote_printer="EPSON TM-T20")
     worker.run_once()
-    assert client.polls[0][2]["quote"] == {"configured": True, "ok": True, "printer": "EPSON TM-T20"}
+    assert client.polls[0][2]["quote"] == {
+        "configured": True,
+        "ok": True,
+        "printer": "EPSON TM-T20",
+    }
 
 
 def test_impressora_dos_orcamentos_removida_aparece_como_nao_encontrada(tmp_path):
     worker, client, *_ = montar(tmp_path, {"jobs": []}, remote_quote_printer="Bematech Velha")
     worker.run_once()
-    assert client.polls[0][2]["quote"] == {"configured": True, "ok": False, "printer": "Bematech Velha"}
+    assert client.polls[0][2]["quote"] == {
+        "configured": True,
+        "ok": False,
+        "printer": "Bematech Velha",
+    }
 
 
 def test_trocar_a_impressora_dos_orcamentos_nao_espera_o_cache(tmp_path):
@@ -593,7 +607,9 @@ def test_orcamento_imprime_na_impressora_dos_orcamentos_no_modo_classico(tmp_pat
 def test_orcamento_a4_vai_com_o_papel_e_sem_render_mode_fica_o_classico(tmp_path):
     job = job_orcamento(paper="A4")
     del job["params"]["render_mode"]
-    worker, _, impressos, *_ = montar(tmp_path, {"jobs": [job]}, remote_quote_printer="EPSON TM-T20")
+    worker, _, impressos, *_ = montar(
+        tmp_path, {"jobs": [job]}, remote_quote_printer="EPSON TM-T20"
+    )
     worker.run_once()
     assert (impressos[0]["paper"], impressos[0]["render_mode"]) == ("A4", "default")
 
@@ -612,7 +628,9 @@ def test_orcamento_nao_usa_a_impressora_de_etiquetas_nem_a_do_servidor(tmp_path)
 def test_orcamento_que_nao_e_pdf_nao_vai_para_a_impressora(tmp_path):
     job = job_orcamento()
     job["files"][0]["content_base64"] = b64(b"MZ isto e um executavel")
-    worker, client, impressos, *_ = montar(tmp_path, {"jobs": [job]}, remote_quote_printer="EPSON TM-T20")
+    worker, client, impressos, *_ = montar(
+        tmp_path, {"jobs": [job]}, remote_quote_printer="EPSON TM-T20"
+    )
     worker.run_once()
     assert impressos == []
     assert client.acks[0][1] == "error"
@@ -621,7 +639,10 @@ def test_orcamento_que_nao_e_pdf_nao_vai_para_a_impressora(tmp_path):
 
 def test_orcamento_reentregue_nao_e_impresso_duas_vezes(tmp_path):
     worker, client, impressos, *_ = montar(
-        tmp_path, {"jobs": [job_orcamento()]}, {"jobs": [job_orcamento()]}, remote_quote_printer="EPSON TM-T20"
+        tmp_path,
+        {"jobs": [job_orcamento()]},
+        {"jobs": [job_orcamento()]},
+        remote_quote_printer="EPSON TM-T20",
     )
     client.ack_erro = TransportError("caiu no ack")
     worker.run_once()

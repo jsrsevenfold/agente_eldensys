@@ -11,14 +11,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agent.config_window import NO_PRINTER, NO_QUOTE_PRINTER, opcoes_de_impressora  # noqa: E402
+from agent.config_window import NO_PRINTER, NO_QUOTE_PRINTER, opcoes_de_impressora
 
 NOMES = ["Argox OS-214", "EPSON TM-T20"]
 
 
 def test_nenhuma_primeiro_e_as_impressoras_do_windows():
     assert opcoes_de_impressora(NOMES, "", NO_QUOTE_PRINTER) == [NO_QUOTE_PRINTER, *NOMES]
-    assert opcoes_de_impressora(NOMES, "EPSON TM-T20", NO_QUOTE_PRINTER) == [NO_QUOTE_PRINTER, *NOMES]
+    assert opcoes_de_impressora(NOMES, "EPSON TM-T20", NO_QUOTE_PRINTER) == [
+        NO_QUOTE_PRINTER,
+        *NOMES,
+    ]
 
 
 def test_impressora_escolhida_que_sumiu_continua_na_lista():
