@@ -7,7 +7,8 @@ no Railway) alcance o que só existe no computador da loja:
   DANFE, recibos, etiquetas) nas impressoras instaladas no Windows do caixa.
 - **Canal remoto (v0.5)** — trabalhos disparados de *outro aparelho*
   (celular, outro PC): gravar a **carga da balança** na pasta que o programa
-  da balança lê e **imprimir etiquetas** na impressora deste computador.
+  da balança lê e **imprimir etiquetas** na impressora deste computador; a
+  partir da v0.8, também **imprimir orçamentos** na impressora dos orçamentos.
   Ver [Canal remoto](#canal-remoto-carga-de-balança-e-etiquetas-de-outro-aparelho).
 - **Leitor biométrico (v0.6)** — o leitor de digital **Control iD iDBio Pro**
   ligado neste computador, usado pela retaguarda: liberação do supervisor,
@@ -70,6 +71,7 @@ Celular / outro PC ──cria trabalho──▶ Backend EldenSys (fila da loja)
                               EldenSys Agent no PC da loja
                                    │                    │
                           pasta da balança     impressora de etiquetas
+                                                 impressora dos orçamentos (v0.8)
 ```
 
 - **Só conexão de saída.** O agente pergunta ao EldenSys se há trabalho
@@ -85,8 +87,8 @@ Celular / outro PC ──cria trabalho──▶ Backend EldenSys (fila da loja)
   O código traz o endereço da API, a loja e um segredo. O servidor amarra o
   código à primeira instalação que o usa: o mesmo código em outro PC é
   recusado.
-- **Os destinos são desta máquina.** A pasta da balança e a impressora de
-  etiquetas são escolhidas **na janela do agente**. O servidor manda só nome
+- **Os destinos são desta máquina.** A pasta da balança e as impressoras de
+  etiquetas e dos orçamentos são escolhidas **na janela do agente**. O servidor manda só nome
   de arquivo e bytes — nunca caminho de disco nem nome de impressora — e o
   nome do arquivo é validado (sem `..`, sem separador, só `.txt`).
 - **Agente não pareado não faz rede nenhuma.** PCs que usam o agente só para
@@ -96,9 +98,11 @@ Celular / outro PC ──cria trabalho──▶ Backend EldenSys (fila da loja)
 |---|---|
 | `scale_file` | Grava o(s) TXT de carga (Toledo `txitens.txt`, Filizola `CADTXT.TXT` + `SETORTXT.TXT`, Urano) na pasta da balança, byte a byte, com troca atômica do arquivo. |
 | `label_pdf`  | Imprime o PDF na impressora de etiquetas configurada, pelo mesmo caminho do `/print/pdf` com `render_mode: "label"`. |
+| `quote_pdf`  | (v0.8) Imprime o orçamento (cupom ou A4, gerado no navegador de quem criou) na impressora dos orçamentos configurada, no modo clássico (`render_mode: "default"`); `paper: "A4"` quando o orçamento é em folha. O servidor não entrega de novo: o orçamento não sai em dobro nem horas depois. |
 
 O ritmo do polling é ditado pelo servidor (`poll_interval`: lento quando
-ocioso, rápido quando alguém está na tela de Etiquetas). Um trabalho já
+ocioso, rápido quando alguém está na tela de Etiquetas ou criando um
+orçamento com a impressão automática ligada). Um trabalho já
 concluído nunca é refeito — se o servidor reentregar porque a confirmação se
 perdeu, o agente só repete a confirmação (um lote de etiquetas não sai em
 dobro por queda de rede).
@@ -344,6 +348,7 @@ Arquivo: `%APPDATA%\EldenSysAgent\config.json`
 
   "scale_dir": "C:\\Toledo\\Carga",
   "remote_label_printer": "Argox OS-214",
+  "remote_quote_printer": "EPSON TM-T20",
   "server_url": "https://api.../api",
   "server_tenant": "loja_x",
   "server_token": "esa_...",
@@ -368,6 +373,7 @@ Arquivo: `%APPDATA%\EldenSysAgent\config.json`
 |---|---|
 | `scale_dir` | Pasta onde a carga da balança é gravada. Vazio = este PC não recebe carga. |
 | `remote_label_printer` | Impressora usada pelas etiquetas enviadas de outro aparelho. Vazio = desligado. |
+| `remote_quote_printer` | (v0.8) Impressora usada pelos orçamentos enviados de outro aparelho (e pelo orçamento novo que sai sozinho). Vazio = desligado. |
 | `server_url`, `server_tenant`, `server_token` | Pareamento com a loja (preenchidos pelo botão **Parear**). `server_token` é segredo: nunca é devolvido pelo `GET /config`. |
 | `instance_id` | Identidade fixa desta instalação, gerada na primeira execução. |
 
@@ -398,11 +404,11 @@ Elas também não passam pelo `GET`/`POST /config`: a web usa
 **Forma recomendada**: clique duplo no ícone da bandeja (ou clique
 direito → **"Configurações..."**) — abre uma janela com as abas
 **Geral** (log, SumatraPDF), **Loja** (pareamento, pasta da balança,
-impressora de etiquetas remotas), **Leitor biométrico** (estado, testar,
+impressoras de etiquetas e dos orçamentos remotos), **Leitor biométrico** (estado, testar,
 sincronizar, prévia) e **Balança de checkout** (porta, protocolo, detectar,
 testar), sem editar JSON.
 
-A pasta da balança, a impressora de etiquetas e o pareamento valem
+A pasta da balança, as impressoras de etiquetas e dos orçamentos e o pareamento valem
 imediatamente, sem reiniciar o agente.
 
 Para edição manual: clique direito → **"Editar config.json (avançado)"**.

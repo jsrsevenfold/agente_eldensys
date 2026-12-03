@@ -21,6 +21,9 @@ RAIZ = Path(__file__).resolve().parent.parent
 VERSAO_MINIMA_BIOMETRIA = (0, 6, 0)
 #: Contrato do lote de 24/11/2026: a web só consulta /balanca a partir desta.
 VERSAO_MINIMA_BALANCA = (0, 7, 0)
+#: Contrato de 03/12/2026: o EldenSys só oferece a impressora dos orçamentos
+#: (trabalho `quote_pdf`) a agentes desta versão em diante.
+VERSAO_MINIMA_ORCAMENTO = (0, 8, 0)
 
 
 def _tupla(versao: str) -> tuple[int, ...]:
@@ -42,6 +45,10 @@ def test_versao_tem_a_biometria():
 
 def test_versao_tem_a_balanca_de_checkout():
     assert _tupla(__version__) >= VERSAO_MINIMA_BALANCA
+
+
+def test_versao_tem_a_impressora_dos_orcamentos():
+    assert _tupla(__version__) >= VERSAO_MINIMA_ORCAMENTO
 
 
 def test_pyserial_no_requirements_e_no_spec():

@@ -5,6 +5,7 @@ aparelho (celular, outro PC), e o trabalho tem que acontecer aqui —
 
     scale_file   grava o TXT de carga na pasta da balança
     label_pdf    imprime etiquetas na impressora de etiquetas deste PC
+    quote_pdf    imprime orçamentos na impressora dos orçamentos deste PC (v0.8)
 
 Uma thread daemon faz o ciclo `poll → executa → ack`. Regras do desenho:
 
@@ -72,6 +73,8 @@ _PAPERS = {"A4", "A5", "Letter", "Legal"}
 
 KIND_SCALE_FILE = "scale_file"
 KIND_LABEL_PDF = "label_pdf"
+#: Orçamento do EldenSys (v0.8): cupom ou A4, na impressora dos orçamentos.
+KIND_QUOTE_PDF = "quote_pdf"
 
 
 class JobError(Exception):
@@ -296,12 +299,15 @@ class RemoteJobsWorker:
     def _capabilities_locais(self, cfg: AgentConfig) -> dict:
         folder = (cfg.scale_dir or "").strip()
         printer = (cfg.remote_label_printer or "").strip()
-        key = (folder, printer)
+        quote_printer = (cfg.remote_quote_printer or "").strip()
+        key = (folder, printer, quote_printer)
         now = time.monotonic()
         cached = self._caps_cache
         if cached and cached[0] == key and now - cached[1] < CAPS_TTL:
             return cached[2]
 
+        # Listar as impressoras pode demorar (spooler): uma vez só, e só se preciso.
+        nomes = self._printer_names() if (printer or quote_printer) else set()
         caps = {
             "scale": {
                 "configured": bool(folder),
@@ -310,8 +316,13 @@ class RemoteJobsWorker:
             },
             "label": {
                 "configured": bool(printer),
-                "ok": bool(printer) and printer in self._printer_names(),
+                "ok": bool(printer) and printer in nomes,
                 "printer": printer,
+            },
+            "quote": {
+                "configured": bool(quote_printer),
+                "ok": bool(quote_printer) and quote_printer in nomes,
+                "printer": quote_printer,
             },
         }
         self._caps_cache = (key, now, caps)
@@ -381,6 +392,8 @@ class RemoteJobsWorker:
             return f"{hora} — carga da balança gravada ({nomes})"
         if kind == KIND_LABEL_PDF:
             return f"{hora} — etiquetas impressas em {result.get('printer', '')}"
+        if kind == KIND_QUOTE_PDF:
+            return f"{hora} — orçamento impresso em {result.get('printer', '')}"
         return f"{hora} — {kind}"
 
     def _execute(self, cfg: AgentConfig, kind: str, job: dict) -> dict:
@@ -391,6 +404,8 @@ class RemoteJobsWorker:
             return self._do_scale_file(cfg, files)
         if kind == KIND_LABEL_PDF:
             return self._do_label_pdf(cfg, params, files)
+        if kind == KIND_QUOTE_PDF:
+            return self._do_quote_pdf(cfg, params, files)
         raise JobError(
             f"Este agente (v{__version__}) não sabe executar o trabalho "
             f"'{kind}'. Atualize o agente."
@@ -415,30 +430,64 @@ class RemoteJobsWorker:
         printer = (cfg.remote_label_printer or "").strip()
         if not printer:
             raise JobError("Impressora de etiquetas não configurada no agente.")
-        if len(files) != 1:
-            raise JobError("O trabalho de etiqueta precisa ter exatamente um PDF.")
-        data = _decode(files[0])
-        if not data.startswith(b"%PDF-"):
-            raise JobError("O arquivo recebido não é um PDF.")
-        if len(data) > MAX_PDF_BYTES:
-            raise JobError("PDF de etiquetas grande demais.")
-
-        try:
-            copies = int(params.get("copies") or 1)
-        except (TypeError, ValueError):
-            copies = 1
-        paper = params.get("paper")
+        data = _pdf_unico(files, "de etiqueta", "de etiquetas")
         self._print_pdf(
             printer_name=printer,
             pdf_bytes=data,
-            copies=int(_clamp(copies, 1, 99)),
-            paper=paper if paper in _PAPERS else None,
+            copies=_copias(params),
+            paper=_papel(params),
             duplex=False,
             # Sempre "label" por padrão: é o que desliga o anti-aliasing na
             # térmica. Valor desconhecido cai no caminho clássico do print_pdf.
             render_mode=str(params.get("render_mode") or "label"),
         )
         return {"printer": printer}
+
+    def _do_quote_pdf(self, cfg: AgentConfig, params: dict, files: list[dict]) -> dict:
+        """Orçamento (cupom ou A4) na impressora dos orçamentos DESTE agente.
+
+        Como na etiqueta, o servidor não escolhe a impressora. O modo padrão
+        é o clássico ("default"): o cupom tem texto e logo, não código de
+        barras; o EldenSys manda `paper: "A4"` no orçamento em folha.
+        """
+        printer = (cfg.remote_quote_printer or "").strip()
+        if not printer:
+            raise JobError("Impressora dos orçamentos não configurada no agente.")
+        data = _pdf_unico(files, "de orçamento", "do orçamento")
+        self._print_pdf(
+            printer_name=printer,
+            pdf_bytes=data,
+            copies=_copias(params),
+            paper=_papel(params),
+            duplex=False,
+            render_mode=str(params.get("render_mode") or "default"),
+        )
+        return {"printer": printer}
+
+
+def _pdf_unico(files: list[dict], trabalho: str, do_pdf: str) -> bytes:
+    """O PDF único do trabalho, validado antes de chegar à impressora."""
+    if len(files) != 1:
+        raise JobError(f"O trabalho {trabalho} precisa ter exatamente um PDF.")
+    data = _decode(files[0])
+    if not data.startswith(b"%PDF-"):
+        raise JobError("O arquivo recebido não é um PDF.")
+    if len(data) > MAX_PDF_BYTES:
+        raise JobError(f"PDF {do_pdf} grande demais.")
+    return data
+
+
+def _copias(params: dict) -> int:
+    try:
+        copies = int(params.get("copies") or 1)
+    except (TypeError, ValueError):
+        copies = 1
+    return int(_clamp(copies, 1, 99))
+
+
+def _papel(params: dict) -> str | None:
+    paper = params.get("paper")
+    return paper if paper in _PAPERS else None
 
 
 # ── instância do processo (a janela de configuração consulta o status) ────

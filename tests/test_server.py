@@ -104,6 +104,7 @@ PAREADO = {
     "instance_id": "inst-123",
     "scale_dir": "C:\\Toledo\\Carga",
     "remote_label_printer": "Argox OS-214",
+    "remote_quote_printer": "EPSON TM-T20",
 }
 
 
@@ -131,6 +132,7 @@ def test_post_config_preserva_o_pareamento_e_nao_o_altera(client, monkeypatch):
             "server_token": "trocado",
             "scale_dir": "C:\\Windows\\System32",
             "remote_label_printer": "Outra",
+            "remote_quote_printer": "Outra",
         },
     )
     assert r.status_code == 200
