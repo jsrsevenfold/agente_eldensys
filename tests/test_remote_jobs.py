@@ -28,6 +28,7 @@ from agent.remote_jobs import RemoteJobsWorker  # noqa: E402
 
 CARGA = b"0101000000100129900030PICANHA\r\n01010000002000599000A\xc7UCAR\r\n"
 PDF = b"%PDF-1.4 etiqueta"
+PDF_ORCAMENTO = b"%PDF-1.4 orcamento"
 
 
 def b64(data: bytes) -> str:
@@ -92,6 +93,22 @@ def job_balanca(job_id="j1", arquivos=None):
     }
 
 
+def job_orcamento(job_id="o1", **params):
+    """Como o EldenSys manda (apps/sales/views.py, imprimir_na_loja)."""
+    return {
+        "id": job_id,
+        "kind": "quote_pdf",
+        "params": {
+            "copies": 1,
+            "render_mode": "default",
+            "paper": None,
+            "title": "Orçamento Nº 12",
+            **params,
+        },
+        "files": [{"filename": "orcamento-12.pdf", "content_base64": b64(PDF_ORCAMENTO)}],
+    }
+
+
 def job_etiqueta(job_id="e1", **params):
     return {
         "id": job_id,
@@ -124,6 +141,7 @@ def test_heartbeat_reporta_versao_e_capacidades(tmp_path):
     assert caps == {
         "scale": {"configured": True, "ok": True, "folder": str(pasta)},
         "label": {"configured": True, "ok": True, "printer": "Argox OS-214"},
+        "quote": {"configured": False, "ok": False, "printer": ""},
     }
     st = worker.get_status()
     assert (st.state, st.store_name) == ("online", "Loja Centro")
@@ -159,6 +177,7 @@ def test_heartbeat_leva_o_bloco_da_biometria(tmp_path):
     assert caps == {
         "scale": {"configured": True, "ok": True, "folder": str(pasta)},
         "label": {"configured": True, "ok": True, "printer": "Argox OS-214"},
+        "quote": {"configured": False, "ok": False, "printer": ""},
         "biometria": BIO,
     }
 
@@ -222,6 +241,7 @@ def test_heartbeat_leva_o_bloco_da_balanca_de_checkout(tmp_path):
     assert client.polls[0][2] == {
         "scale": {"configured": True, "ok": True, "folder": str(pasta)},
         "label": {"configured": True, "ok": True, "printer": "Argox OS-214"},
+        "quote": {"configured": False, "ok": False, "printer": ""},
         "biometria": BIO,
         "balanca_checkout": BAL,
     }
@@ -533,6 +553,103 @@ def test_etiqueta_reentregue_nao_e_impressa_duas_vezes(tmp_path):
     worker.run_once()  # servidor reentregou
     assert len(impressos) == 1
     assert client.acks == [("e1", "done", "", {"printer": "Argox OS-214"})]
+
+
+# ── orçamentos (v0.8) ────────────────────────────────────────────────────
+def test_heartbeat_reporta_a_impressora_dos_orcamentos(tmp_path):
+    worker, client, *_ = montar(tmp_path, {"jobs": []}, remote_quote_printer="EPSON TM-T20")
+    worker.run_once()
+    assert client.polls[0][2]["quote"] == {
+        "configured": True,
+        "ok": True,
+        "printer": "EPSON TM-T20",
+    }
+
+
+def test_impressora_dos_orcamentos_removida_aparece_como_nao_encontrada(tmp_path):
+    worker, client, *_ = montar(tmp_path, {"jobs": []}, remote_quote_printer="Bematech Velha")
+    worker.run_once()
+    assert client.polls[0][2]["quote"] == {
+        "configured": True,
+        "ok": False,
+        "printer": "Bematech Velha",
+    }
+
+
+def test_trocar_a_impressora_dos_orcamentos_nao_espera_o_cache(tmp_path):
+    worker, client, _, _, estado = montar(tmp_path, {"jobs": []}, {"jobs": []})
+    worker.run_once()
+    assert client.polls[0][2]["quote"]["configured"] is False
+    estado["cfg"].remote_quote_printer = "EPSON TM-T20"
+    worker.run_once()
+    assert client.polls[1][2]["quote"]["printer"] == "EPSON TM-T20"
+
+
+def test_orcamento_imprime_na_impressora_dos_orcamentos_no_modo_classico(tmp_path):
+    worker, client, impressos, *_ = montar(
+        tmp_path, {"jobs": [job_orcamento(copies=2)]}, remote_quote_printer="EPSON TM-T20"
+    )
+    worker.run_once()
+    assert impressos == [
+        {
+            "printer_name": "EPSON TM-T20",
+            "pdf_bytes": PDF_ORCAMENTO,
+            "copies": 2,
+            "paper": None,
+            "duplex": False,
+            "render_mode": "default",
+        }
+    ]
+    assert client.acks == [("o1", "done", "", {"printer": "EPSON TM-T20"})]
+    assert "orçamento impresso em EPSON TM-T20" in worker.get_status().last_job
+
+
+def test_orcamento_a4_vai_com_o_papel_e_sem_render_mode_fica_o_classico(tmp_path):
+    job = job_orcamento(paper="A4")
+    del job["params"]["render_mode"]
+    worker, _, impressos, *_ = montar(
+        tmp_path, {"jobs": [job]}, remote_quote_printer="EPSON TM-T20"
+    )
+    worker.run_once()
+    assert (impressos[0]["paper"], impressos[0]["render_mode"]) == ("A4", "default")
+
+
+def test_orcamento_nao_usa_a_impressora_de_etiquetas_nem_a_do_servidor(tmp_path):
+    """Sem impressora dos orçamentos no agente, nada sai — nem na de etiquetas."""
+    worker, client, impressos, *_ = montar(
+        tmp_path, {"jobs": [job_orcamento(printer="Argox OS-214")]}
+    )
+    worker.run_once()
+    assert impressos == []
+    assert client.acks[0][:2] == ("o1", "error")
+    assert "Impressora dos orçamentos não configurada" in client.acks[0][2]
+
+
+def test_orcamento_que_nao_e_pdf_nao_vai_para_a_impressora(tmp_path):
+    job = job_orcamento()
+    job["files"][0]["content_base64"] = b64(b"MZ isto e um executavel")
+    worker, client, impressos, *_ = montar(
+        tmp_path, {"jobs": [job]}, remote_quote_printer="EPSON TM-T20"
+    )
+    worker.run_once()
+    assert impressos == []
+    assert client.acks[0][1] == "error"
+    assert "não é um PDF" in client.acks[0][2]
+
+
+def test_orcamento_reentregue_nao_e_impresso_duas_vezes(tmp_path):
+    worker, client, impressos, *_ = montar(
+        tmp_path,
+        {"jobs": [job_orcamento()]},
+        {"jobs": [job_orcamento()]},
+        remote_quote_printer="EPSON TM-T20",
+    )
+    client.ack_erro = TransportError("caiu no ack")
+    worker.run_once()
+    client.ack_erro = None
+    worker.run_once()
+    assert len(impressos) == 1
+    assert client.acks == [("o1", "done", "", {"printer": "EPSON TM-T20"})]
 
 
 # ── robustez ─────────────────────────────────────────────────────────────

@@ -219,6 +219,21 @@ def test_restaurar_padroes_volta_ao_auto(janela):
     )
 
 
+def test_aba_loja_grava_a_impressora_dos_orcamentos(janela):
+    """Aba Loja (v0.8), na mesma janela do módulo: a impressora dos orçamentos
+    vai para ``remote_quote_printer``; "nenhuma" grava vazio; Restaurar
+    padrões volta a "nenhuma". A de etiquetas não é tocada."""
+    w, _ = janela
+    w.label_printer_var.set("Argox OS-214")
+    w.quote_printer_var.set("EPSON TM-T20")
+    c = w._collect()
+    assert (c.remote_label_printer, c.remote_quote_printer) == ("Argox OS-214", "EPSON TM-T20")
+    w.quote_printer_var.set(config_window.NO_QUOTE_PRINTER)
+    assert w._collect().remote_quote_printer == ""
+    w._reset_defaults()
+    assert w.quote_printer_var.get() == config_window.NO_QUOTE_PRINTER
+
+
 def test_resultado_do_detectar_chega_pela_fila_e_escolhe_o_protocolo(janela):
     w, _ = janela
     w._balanca_ocupada(True)

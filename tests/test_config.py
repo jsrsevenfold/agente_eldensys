@@ -20,6 +20,7 @@ from agent.config import AgentConfig, is_paired, load_config, save_config  # noq
 CAMPOS_REMOTOS = {
     "scale_dir",
     "remote_label_printer",
+    "remote_quote_printer",
     "server_url",
     "server_tenant",
     "server_token",
@@ -40,7 +41,7 @@ def test_primeira_execucao_cria_config_com_identidade_e_sem_pareamento(cfg_path)
     assert cfg_path.exists()
     assert len(cfg.instance_id) == 32
     assert not is_paired(cfg)
-    assert (cfg.scale_dir, cfg.remote_label_printer) == ("", "")
+    assert (cfg.scale_dir, cfg.remote_label_printer, cfg.remote_quote_printer) == ("", "", "")
     # A identidade e estavel: carregar de novo nao gera outra.
     assert load_config().instance_id == cfg.instance_id
 
@@ -195,6 +196,7 @@ def test_pareamento_sobrevive_a_salvar_e_carregar(cfg_path):
     cfg.server_token = "esa_segredo"
     cfg.scale_dir = "C:\\Toledo\\Carga"
     cfg.remote_label_printer = "Argox OS-214"
+    cfg.remote_quote_printer = "EPSON TM-T20"
     save_config(cfg)
 
     lido = load_config()

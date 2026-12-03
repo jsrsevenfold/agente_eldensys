@@ -67,6 +67,9 @@ class AgentConfig:
     #: Impressora Windows usada pelas etiquetas enviadas de OUTRO aparelho.
     #: Vazio = este agente não imprime etiquetas remotas.
     remote_label_printer: str = ""
+    #: Impressora Windows usada pelos orçamentos enviados de OUTRO aparelho
+    #: (v0.8). Vazio = este agente não imprime orçamentos remotos.
+    remote_quote_printer: str = ""
     #: Pareamento com a loja (vem do código gerado no EldenSys). Os três
     #: vazios = agente não pareado: nenhuma chamada de rede é feita.
     server_url: str = ""

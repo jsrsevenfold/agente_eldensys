@@ -83,6 +83,7 @@ LOG_LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR"]
 
 #: Opção "desligado" do seletor de impressora de etiquetas remotas.
 NO_PRINTER = "(nenhuma — não imprimir etiquetas de outros aparelhos)"
+NO_QUOTE_PRINTER = "(nenhuma — não imprimir orçamentos de outros aparelhos)"
 
 STATUS_REFRESH_MS = 1500
 _WRAP = 500  # largura de quebra dos textos explicativos (px)
@@ -107,6 +108,16 @@ _ERROS_BALANCA_FIM = frozenset(
     }
 )
 _ID_DO_ROTULO = {rotulo: id_ for id_, rotulo in ROTULOS_PROTOCOLO.items()}
+
+
+def opcoes_de_impressora(nomes: list[str], atual: str, nenhuma: str) -> list[str]:
+    """Opções de um seletor de impressora da aba Loja: "nenhuma" primeiro e as
+    impressoras do Windows. A escolhida que sumiu (removida, desligada)
+    continua na lista: abrir e salvar a janela não pode apagar a escolha."""
+    opcoes = [nenhuma, *nomes]
+    if atual and atual != nenhuma and atual not in nomes:
+        opcoes.append(atual)
+    return opcoes
 
 
 def describe_status(status: RemoteStatus | None, paired: bool) -> str:
@@ -385,7 +396,7 @@ class ConfigWindow:
         bio = ttk.Frame(notebook, padding=14)
         balanca = ttk.Frame(notebook, padding=14)
         notebook.add(geral, text="Geral")
-        notebook.add(loja, text="Loja (balança e etiquetas)")
+        notebook.add(loja, text="Loja (balança e impressoras)")
         notebook.add(bio, text="Leitor biométrico")
         notebook.add(balanca, text="Balança de checkout")
         self._build_geral(geral)
@@ -459,7 +470,7 @@ class ConfigWindow:
             container,
             text="Com o agente pareado, o EldenSys consegue mandar para este "
             "computador trabalhos disparados de outro aparelho (celular, outro "
-            "PC): a carga da balança e a impressão de etiquetas.",
+            "PC): a carga da balança e a impressão de etiquetas e de orçamentos.",
             justify="left",
             foreground="#555",
             wraplength=_WRAP,
@@ -508,28 +519,44 @@ class ConfigWindow:
             wraplength=_WRAP - 30,
         ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
-        # ── Etiquetas remotas ──
-        etq = ttk.LabelFrame(container, text="Etiquetas enviadas de outro aparelho", padding=10)
-        etq.grid(row=3, column=0, sticky="we")
-        etq.columnconfigure(0, weight=1)
+        # ── Impressão enviada de outro aparelho (etiquetas e orçamentos) ──
+        # Um quadro só, uma linha por impressora: a aba cabe na janela.
+        imp = ttk.LabelFrame(container, text="Impressão enviada de outro aparelho", padding=10)
+        imp.grid(row=3, column=0, sticky="we")
+        imp.columnconfigure(1, weight=1)
 
         nomes = self._printer_names()
-        atual = (self.cfg.remote_label_printer or "").strip()
-        opcoes = [NO_PRINTER, *nomes]
-        if atual and atual not in nomes:
-            opcoes.append(atual)  # impressora removida/desligada: mantém visível
-        self.label_printer_var = tk.StringVar(value=atual or NO_PRINTER)
-        ttk.Combobox(
-            etq, textvariable=self.label_printer_var, values=opcoes, state="readonly"
-        ).grid(row=0, column=0, sticky="we")
+        self.label_printer_var = tk.StringVar(
+            value=(self.cfg.remote_label_printer or "").strip() or NO_PRINTER
+        )
+        self.quote_printer_var = tk.StringVar(
+            value=(self.cfg.remote_quote_printer or "").strip() or NO_QUOTE_PRINTER
+        )
+        for linha, (rotulo, var, nenhuma) in enumerate(
+            (
+                ("Etiquetas:", self.label_printer_var, NO_PRINTER),
+                ("Orçamentos:", self.quote_printer_var, NO_QUOTE_PRINTER),
+            )
+        ):
+            ttk.Label(imp, text=rotulo).grid(
+                row=linha, column=0, sticky="w", padx=(0, 8), pady=(0 if linha == 0 else 6, 0)
+            )
+            ttk.Combobox(
+                imp,
+                textvariable=var,
+                values=opcoes_de_impressora(nomes, var.get(), nenhuma),
+                state="readonly",
+            ).grid(row=linha, column=1, sticky="we", pady=(0 if linha == 0 else 6, 0))
         ttk.Label(
-            etq,
-            text="Impressora deste computador usada quando alguém escolhe "
-            "“Impressora da loja” na tela de Etiquetas em outro aparelho.",
+            imp,
+            text="Impressoras deste computador usadas quando alguém escolhe "
+            "“Impressora da loja” nas Etiquetas ou no orçamento, em outro "
+            "aparelho (o orçamento novo também pode sair sozinho: Orçamentos › "
+            "Configurações, no EldenSys).",
             foreground="#888",
             justify="left",
             wraplength=_WRAP - 30,
-        ).grid(row=1, column=0, sticky="w", pady=(6, 0))
+        ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
     def _build_biometria(self, container: ttk.Frame) -> None:
         container.columnconfigure(0, weight=1)
@@ -1003,6 +1030,8 @@ class ConfigWindow:
         c.scale_dir = c.scale_dir.strip()
         printer = self.label_printer_var.get()
         c.remote_label_printer = "" if printer == NO_PRINTER else printer
+        quote_printer = self.quote_printer_var.get()
+        c.remote_quote_printer = "" if quote_printer == NO_QUOTE_PRINTER else quote_printer
         porta = self.balanca_porta_var.get().strip()
         c.balanca_porta = "" if porta == SEM_PORTA_BALANCA else porta
         c.balanca_protocolo = _ID_DO_ROTULO.get(self.balanca_protocolo_var.get(), "auto")
@@ -1060,6 +1089,7 @@ class ConfigWindow:
         for key, var in self.vars.items():
             var.set(getattr(defaults, key))
         self.label_printer_var.set(NO_PRINTER)
+        self.quote_printer_var.set(NO_QUOTE_PRINTER)
         self.balanca_porta_var.set(SEM_PORTA_BALANCA)
         self.balanca_protocolo_var.set(rotulo_protocolo("auto"))  # "Auto-detectar"
 
